@@ -1,239 +1,387 @@
 <script lang="ts">
 	import '../app.css';
-	import { Canvas } from '@threlte/core';
-	import Scene from '$lib/components/Scene.svelte';
-	import SidebarScene from '$lib/components/SidebarScene.svelte';
+	import { setContext } from 'svelte';
+	import AmbientCanvas from '$lib/gpu/AmbientCanvas.svelte';
+	import { createBackdropState } from '$lib/gpu/state.svelte';
 	import ResumeOverlay from '$lib/components/ResumeOverlay.svelte';
-	import { createParticleContext } from '$lib/particle/context.svelte';
 
 	let { children } = $props();
-	let canvasRoot: HTMLDivElement;
 	let resumeOpen = $state(false);
+	let scrolled = $state(false);
 
-	createParticleContext();
+	createBackdropState();
 
-	// Lusion WebGL-Scroll-Sync technique: canvas is `position: absolute`, so it
-	// rides the document via native compositor scroll between rAF frames. Each
-	// rAF we re-apply translateY(scrollY) so the canvas covers the current
-	// viewport. DOM and canvas can never desync — they scroll together natively.
+	setContext('openResume', () => {
+		resumeOpen = true;
+	});
+
 	$effect(() => {
-		if (!canvasRoot) return;
-		let rafId = 0;
-		const tick = () => {
-			canvasRoot.style.transform = `translate3d(0, ${window.scrollY}px, 0)`;
-			rafId = requestAnimationFrame(tick);
+		const onScroll = () => {
+			scrolled = window.scrollY > 24;
 		};
-		rafId = requestAnimationFrame(tick);
-		return () => cancelAnimationFrame(rafId);
+		onScroll();
+		window.addEventListener('scroll', onScroll, { passive: true });
+		return () => window.removeEventListener('scroll', onScroll);
 	});
 </script>
 
 <svelte:head>
 	<link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+	<meta
+		name="description"
+		content="Casey Haber — Lead Visualization Engineer. Platform-first data visualization libraries, dashboards, and interactive research."
+	/>
 </svelte:head>
 
-<div class="page-wrapper">
-	<div class="canvas-root" bind:this={canvasRoot}>
-		<Canvas renderMode="always" dpr={typeof window !== 'undefined' ? window.devicePixelRatio : 1}>
-			<Scene />
-		</Canvas>
+<AmbientCanvas />
+
+<header class="site-header" class:scrolled>
+	<div class="header-inner">
+		<a href="#top" class="brand" aria-label="Casey Haber — back to top">
+			<span class="brand-dot" aria-hidden="true"></span>
+			<span class="brand-name">Casey Haber</span>
+		</a>
+
+		<nav class="header-nav" aria-label="Primary navigation">
+			<div class="section-links">
+				<a href="#work">Work</a>
+				<a href="#research">Research</a>
+				<a href="#education">Education</a>
+			</div>
+
+			<div class="header-actions">
+				<button type="button" class="resume-pill" onclick={() => (resumeOpen = true)}>
+					Resume
+				</button>
+
+				<div class="social-links" aria-label="Social links">
+					<a
+						href="https://github.com/cahaber"
+						target="_blank"
+						rel="noopener noreferrer"
+						aria-label="GitHub"
+						title="GitHub"
+					>
+						<svg viewBox="0 0 16 16" aria-hidden="true">
+							<path
+								d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"
+								fill="currentColor"
+							/>
+						</svg>
+					</a>
+					<a
+						href="https://www.linkedin.com/in/casey-haber-143716b2"
+						target="_blank"
+						rel="noopener noreferrer"
+						aria-label="LinkedIn"
+						title="LinkedIn"
+					>
+						<svg viewBox="0 0 16 16" aria-hidden="true">
+							<path
+								d="M0 1.146C0 .513.526 0 1.175 0h13.65C15.474 0 16 .513 16 1.146v13.708c0 .633-.526 1.146-1.175 1.146H1.175C.526 16 0 15.487 0 14.854V1.146zm4.943 12.248V6.169H2.542v7.225h2.401zm-1.2-8.212c.837 0 1.358-.554 1.358-1.248-.015-.709-.52-1.248-1.342-1.248-.822 0-1.359.54-1.359 1.248 0 .694.521 1.248 1.327 1.248h.016zm4.908 8.212V9.359c0-.216.016-.432.08-.586.173-.431.568-.878 1.232-.878.869 0 1.216.662 1.216 1.634v3.865h2.401V9.25c0-2.22-1.184-3.252-2.764-3.252-1.274 0-1.845.7-2.165 1.193v.025h-.016a5.54 5.54 0 0 1 .016-.025V6.169h-2.4c.03.678 0 7.225 0 7.225h2.4z"
+								fill="currentColor"
+							/>
+						</svg>
+					</a>
+					<a href="mailto:haber.casey@gmail.com" aria-label="Email" title="Email Casey">
+						<svg viewBox="0 0 16 16" aria-hidden="true">
+							<rect
+								x="1"
+								y="3"
+								width="14"
+								height="10"
+								rx="1.4"
+								fill="none"
+								stroke="currentColor"
+								stroke-width="1.4"
+							/>
+							<path
+								d="M2 4l6 4.5L14 4"
+								fill="none"
+								stroke="currentColor"
+								stroke-width="1.4"
+								stroke-linecap="round"
+								stroke-linejoin="round"
+							/>
+						</svg>
+					</a>
+				</div>
+			</div>
+		</nav>
 	</div>
+</header>
 
+<main id="top" class="page-shell">
 	{@render children()}
-</div>
+</main>
 
-<!-- Separate fixed canvas: sidebar particles live in viewport space, never
-     ride the scrolling canvas, so they can never sub-frame jitter. -->
-<div class="sidebar-canvas">
-	<Canvas renderMode="always" dpr={typeof window !== 'undefined' ? window.devicePixelRatio : 1}>
-		<SidebarScene />
-	</Canvas>
-</div>
-
-<nav class="sidebar-nav" aria-label="Social links">
-	<a
-		href="/resume.pdf"
-		download="casey-haber-resume.pdf"
-		aria-label="Open resume"
-		title="View resume"
-		onclick={(e) => {
-			e.preventDefault();
-			resumeOpen = true;
-		}}
-	>
-		<svg viewBox="0 0 16 16" aria-hidden="true">
-			<rect
-				x="3"
-				y="1.5"
-				width="10"
-				height="13"
-				rx="0.5"
-				fill="none"
-				stroke="currentColor"
-				stroke-width="1.4"
-			/>
-			<path
-				d="M5.2 5h5.6 M5.2 8h5.6 M5.2 11h3.6"
-				fill="none"
-				stroke="currentColor"
-				stroke-width="1.4"
-				stroke-linecap="round"
-			/>
-		</svg>
-	</a>
-	<a
-		href="https://github.com/cahaber"
-		target="_blank"
-		rel="noopener noreferrer"
-		aria-label="GitHub"
-		title="GitHub"
-	>
-		<svg viewBox="0 0 16 16" aria-hidden="true">
-			<path
-				d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"
-				fill="currentColor"
-			/>
-		</svg>
-	</a>
-	<a
-		href="https://www.linkedin.com/in/casey-haber-143716b2"
-		target="_blank"
-		rel="noopener noreferrer"
-		aria-label="LinkedIn"
-		title="LinkedIn"
-	>
-		<svg viewBox="0 0 16 16" aria-hidden="true">
-			<path
-				d="M0 1.146C0 .513.526 0 1.175 0h13.65C15.474 0 16 .513 16 1.146v13.708c0 .633-.526 1.146-1.175 1.146H1.175C.526 16 0 15.487 0 14.854V1.146zm4.943 12.248V6.169H2.542v7.225h2.401zm-1.2-8.212c.837 0 1.358-.554 1.358-1.248-.015-.709-.52-1.248-1.342-1.248-.822 0-1.359.54-1.359 1.248 0 .694.521 1.248 1.327 1.248h.016zm4.908 8.212V9.359c0-.216.016-.432.08-.586.173-.431.568-.878 1.232-.878.869 0 1.216.662 1.216 1.634v3.865h2.401V9.25c0-2.22-1.184-3.252-2.764-3.252-1.274 0-1.845.7-2.165 1.193v.025h-.016a5.54 5.54 0 0 1 .016-.025V6.169h-2.4c.03.678 0 7.225 0 7.225h2.4z"
-				fill="currentColor"
-			/>
-		</svg>
-	</a>
-	<a href="mailto:haber.casey@gmail.com" aria-label="Email" title="Email Casey">
-		<svg viewBox="0 0 16 16" aria-hidden="true">
-			<rect
-				x="1"
-				y="3"
-				width="14"
-				height="10"
-				rx="1.2"
-				fill="none"
-				stroke="currentColor"
-				stroke-width="1.4"
-			/>
-			<path
-				d="M2 4l6 4.5L14 4"
-				fill="none"
-				stroke="currentColor"
-				stroke-width="1.4"
-				stroke-linecap="round"
-				stroke-linejoin="round"
-			/>
-		</svg>
-	</a>
-</nav>
+<footer class="site-footer">
+	<div class="footer-inner">
+		<div class="footer-left">
+			<span class="footer-name">Casey Haber</span>
+			<span class="footer-sep" aria-hidden="true">·</span>
+			<span class="footer-role">Lead Visualization Engineer · San Francisco</span>
+		</div>
+		<div class="footer-links">
+			<button type="button" class="footer-link-btn" onclick={() => (resumeOpen = true)}>
+				Resume
+			</button>
+			<a href="https://github.com/cahaber" target="_blank" rel="noopener noreferrer">GitHub</a>
+			<a
+				href="https://www.linkedin.com/in/casey-haber-143716b2"
+				target="_blank"
+				rel="noopener noreferrer"
+			>
+				LinkedIn
+			</a>
+			<a href="mailto:haber.casey@gmail.com">Email</a>
+		</div>
+	</div>
+</footer>
 
 {#if resumeOpen}
 	<ResumeOverlay onclose={() => (resumeOpen = false)} />
 {/if}
 
 <style>
-	/* Wrapper with overflow:hidden so the absolute canvas's transform doesn't
-	   extend the document's scroll height. Scroll bounds = wrapper content height. */
-	.page-wrapper {
-		position: relative;
-		overflow: hidden;
-		min-height: 100vh;
-	}
-
-	.canvas-root {
-		position: absolute;
+	.site-header {
+		position: fixed;
 		top: 0;
 		left: 0;
-		width: 100vw;
-		height: 100vh;
-		z-index: 0;
-		pointer-events: none;
-		will-change: transform;
+		right: 0;
+		z-index: 40;
+		padding: 18px 24px;
+		transition:
+			background-color 0.28s ease,
+			border-color 0.28s ease,
+			padding 0.28s ease,
+			box-shadow 0.28s ease;
+		border-bottom: 1px solid transparent;
 	}
 
-	.sidebar-canvas {
-		position: fixed;
-		inset: 0;
-		z-index: 1;
-		pointer-events: none;
+	.site-header.scrolled {
+		padding: 12px 24px;
+		background: rgba(245, 240, 232, 0.78);
+		backdrop-filter: blur(14px);
+		-webkit-backdrop-filter: blur(14px);
+		border-bottom-color: var(--border-warm);
+		box-shadow: 0 4px 24px rgba(22, 24, 26, 0.04);
 	}
 
-	/* Desktop: invisible click targets sized & positioned to match the WebGL
-	   sidebar icons (SIDEBAR_X=32, ICON_SIZE=36, SPACING=56 in
-	   SidebarParticles.svelte). The inline SVGs inside each <a> stay hidden so
-	   the WebGL particles drive the visual. */
-	.sidebar-nav {
-		position: fixed;
-		left: 32px;
-		top: 50%;
-		transform: translateY(-50%);
+	.header-inner {
+		max-width: 1024px;
+		margin: 0 auto;
 		display: flex;
-		flex-direction: column;
+		align-items: center;
+		justify-content: space-between;
+		gap: 16px;
+	}
+
+	.brand {
+		display: inline-flex;
+		align-items: center;
+		gap: 9px;
+		text-decoration: none;
+		color: var(--ink);
+		font-weight: 700;
+		font-size: 1.02rem;
+		letter-spacing: -0.015em;
+		white-space: nowrap;
+	}
+
+	.brand-dot {
+		width: 8px;
+		height: 8px;
+		border-radius: 50%;
+		background: var(--accent);
+		box-shadow: 0 0 0 3px rgba(43, 92, 138, 0.16);
+	}
+
+	.header-nav {
+		display: flex;
+		align-items: center;
+		gap: 24px;
+	}
+
+	.section-links {
+		display: flex;
+		align-items: center;
 		gap: 20px;
-		z-index: 5;
+		font-family: var(--font-sans);
+		font-size: 0.84rem;
+		font-weight: 500;
 	}
 
-	.sidebar-nav a {
-		display: block;
-		width: 36px;
-		height: 36px;
+	.section-links a {
+		color: var(--ink-muted);
+		text-decoration: none;
+		transition: color 0.18s ease;
+	}
+
+	.section-links a:hover {
+		color: var(--accent);
+	}
+
+	.header-actions {
+		display: flex;
+		align-items: center;
+		gap: 14px;
+	}
+
+	.resume-pill {
+		font-family: var(--font-sans);
+		font-size: 0.8rem;
+		font-weight: 600;
+		letter-spacing: 0.01em;
+		padding: 7px 14px;
+		border-radius: 999px;
+		border: 1px solid rgba(43, 92, 138, 0.28);
+		background: rgba(253, 250, 243, 0.85);
+		color: var(--accent-strong);
 		cursor: pointer;
+		transition:
+			background-color 0.2s ease,
+			border-color 0.2s ease,
+			color 0.2s ease,
+			transform 0.2s ease;
 	}
 
-	.sidebar-nav svg {
-		display: none;
+	.resume-pill:hover {
+		background: var(--accent);
+		border-color: var(--accent);
+		color: #fdfaf3;
+		transform: translateY(-1px);
 	}
 
-	/* Mobile: keep the main hero canvas (so the pixels still form the hero
-	   text), but drop the sidebar-canvas and turn the nav into a bottom dock
-	   with visible SVG icons. The fixed-left-32 desktop dock would overlap
-	   the narrow portfolio column. */
+	.social-links {
+		display: flex;
+		align-items: center;
+		gap: 6px;
+	}
+
+	.social-links a {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		width: 32px;
+		height: 32px;
+		border-radius: 999px;
+		color: var(--ink-muted);
+		transition:
+			color 0.18s ease,
+			background-color 0.18s ease,
+			transform 0.18s ease;
+	}
+
+	.social-links a:hover {
+		color: var(--accent);
+		background: rgba(43, 92, 138, 0.09);
+		transform: translateY(-1px);
+	}
+
+	.social-links svg {
+		width: 16px;
+		height: 16px;
+		display: block;
+	}
+
+	.page-shell {
+		position: relative;
+		z-index: 2;
+		width: 100%;
+	}
+
+	.site-footer {
+		position: relative;
+		z-index: 2;
+		border-top: 1px solid var(--border-warm);
+		background: rgba(245, 240, 232, 0.65);
+		backdrop-filter: blur(8px);
+		-webkit-backdrop-filter: blur(8px);
+		padding: 28px 24px 40px;
+	}
+
+	.footer-inner {
+		max-width: 1024px;
+		margin: 0 auto;
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: 14px 24px;
+		font-family: var(--font-sans);
+		font-size: 0.84rem;
+		color: var(--ink-muted);
+	}
+
+	.footer-left {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 8px;
+	}
+
+	.footer-name {
+		font-family: var(--font-serif);
+		font-weight: 700;
+		font-size: 0.95rem;
+		color: var(--ink);
+	}
+
+	.footer-sep {
+		color: var(--ink-subtle);
+	}
+
+	.footer-links {
+		display: flex;
+		align-items: center;
+		gap: 18px;
+	}
+
+	.footer-links a,
+	.footer-link-btn {
+		color: var(--ink-muted);
+		text-decoration: none;
+		background: none;
+		border: none;
+		font: inherit;
+		cursor: pointer;
+		transition: color 0.18s ease;
+	}
+
+	.footer-links a:hover,
+	.footer-link-btn:hover {
+		color: var(--accent);
+	}
+
 	@media (max-width: 767px) {
-		.sidebar-canvas {
+		.site-header {
+			padding: 12px 16px;
+		}
+
+		.site-header.scrolled {
+			padding: 10px 16px;
+		}
+
+		.section-links {
 			display: none;
 		}
 
-		.sidebar-nav {
-			top: auto;
-			left: 0;
-			right: 0;
-			bottom: 0;
-			transform: none;
-			flex-direction: row;
-			justify-content: center;
-			gap: 28px;
-			padding: 12px 16px calc(12px + env(safe-area-inset-bottom, 0));
-			background: rgba(245, 240, 232, 0.96);
-			backdrop-filter: blur(10px);
-			-webkit-backdrop-filter: blur(10px);
-			border-top: 1px solid #e2dccf;
+		.header-nav {
+			gap: 10px;
 		}
 
-		.sidebar-nav a {
-			width: 44px;
-			height: 44px;
-			display: flex;
-			align-items: center;
-			justify-content: center;
-			color: #2b5c8a;
-			transition: opacity 0.15s;
+		.header-actions {
+			gap: 8px;
 		}
 
-		.sidebar-nav a:hover,
-		.sidebar-nav a:active {
-			opacity: 0.7;
+		.social-links a {
+			width: 30px;
+			height: 30px;
 		}
 
-		.sidebar-nav svg {
-			display: block;
-			width: 26px;
-			height: 26px;
+		.site-footer {
+			padding: 24px 18px 36px;
 		}
 	}
 </style>

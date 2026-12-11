@@ -1,18 +1,85 @@
-*, *::before, *::after {
+:root {
+	--paper: #f5f0e8;
+	--paper-elevated: rgba(253, 250, 243, 0.78);
+	--paper-solid: #fdfaf3;
+	--ink: #16181a;
+	--ink-muted: #4b4944;
+	--ink-subtle: #787166;
+	--accent: #2b5c8a;
+	--accent-strong: #1b4368;
+	--accent-teal: #2e8294;
+	--border: rgba(43, 92, 138, 0.14);
+	--border-warm: rgba(138, 124, 102, 0.22);
+	--font-serif: 'Parclo Serif', Georgia, 'Times New Roman', serif;
+	--font-sans: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+	--font-mono: ui-monospace, 'SFMono-Regular', Menlo, Monaco, Consolas, monospace;
+}
+
+*,
+*::before,
+*::after {
 	box-sizing: border-box;
 	margin: 0;
 	padding: 0;
 }
 
-html,
+html {
+	scroll-behavior: smooth;
+	min-height: 100%;
+	overflow-x: clip;
+	background: var(--paper);
+}
+
+@media (prefers-reduced-motion: reduce) {
+	html {
+		scroll-behavior: auto;
+	}
+}
+
 body {
 	min-height: 100%;
-	overflow-x: hidden;
-	background: #f5f0e8;
-	color: #1a1a1a;
-	font-family: Parclo Serif, system-ui, -apple-system, sans-serif;
+	overflow-x: clip;
+	background: var(--paper);
+	color: var(--ink);
+	font-family: var(--font-serif);
 	-webkit-font-smoothing: antialiased;
 	-moz-osx-font-smoothing: grayscale;
+	text-rendering: optimizeLegibility;
+}
+
+::selection {
+	background: rgba(43, 92, 138, 0.18);
+	color: var(--ink);
+}
+
+a:focus-visible,
+button:focus-visible {
+	outline: 2px solid var(--accent);
+	outline-offset: 3px;
+	border-radius: 4px;
+}
+
+/* Scroll reveal utility driven by src/lib/utils/reveal.ts */
+[data-reveal] {
+	opacity: 0;
+	transform: translateY(18px);
+	transition:
+		opacity 0.65s cubic-bezier(0.22, 1, 0.36, 1),
+		transform 0.65s cubic-bezier(0.22, 1, 0.36, 1);
+	transition-delay: var(--reveal-delay, 0ms);
+}
+
+[data-reveal='visible'] {
+	opacity: 1;
+	transform: translateY(0);
+}
+
+@media (prefers-reduced-motion: reduce) {
+	[data-reveal] {
+		opacity: 1;
+		transform: none;
+		transition: none;
+	}
 }
 
 @font-face {
