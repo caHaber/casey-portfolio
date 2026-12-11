@@ -1,0 +1,71 @@
+#!/usr/bin/env bash
+# Factory verification gate for caHaber/casey-portfolio.
+# Runs from a clean checkout inside a worker or verify jail; exits non-zero on any failure.
+set -euo pipefail
+
+cd "$(dirname "$0")/.."
+
+export CI=1
+export PUPPETEER_SKIP_DOWNLOAD=1
+export NO_PROXY="${NO_PROXY:+${NO_PROXY},}127.0.0.1,localhost"
+export no_proxy="${no_proxy:+${no_proxy},}127.0.0.1,localhost"
+
+step() { printf '\n==> %s\n' "$*"; }
+fail() {
+  printf '\nverify FAILED: %s\n' "$*" >&2
+  exit 1
+}
+
+PNPM_BIN="$(command -v pnpm || { [[ -x "$HOME/.local/bin/pnpm" ]] && echo "$HOME/.local/bin/pnpm"; } || true)"
+[[ -n "$PNPM_BIN" ]] || fail "pnpm is not installed on PATH or ~/.local/bin/pnpm"
+
+STORE_DIR="${PNPM_STORE_DIR:-$HOME/.cache/pnpm-store}"
+mkdir -p "$STORE_DIR" 2>/dev/null || true
+
+step "Install dependencies (frozen lockfile, shared pnpm store)"
+"$PNPM_BIN" install --frozen-lockfile --prefer-offline --store-dir "$STORE_DIR"
+
+step "Typecheck (svelte-check)"
+"$PNPM_BIN" check
+
+if node -e 'const p = require("./package.json"); process.exit(p.scripts && p.scripts.test ? 0 : 1)'; then
+  step "Unit tests (pnpm test)"
+  "$PNPM_BIN" test
+fi
+
+step "Production build (vite build)"
+"$PNPM_BIN" build
+
+step "Preview server smoke check (SSR + client HTML)"
+PORT="$(node -e 'const net = require("node:net"); const s = net.createServer(); s.listen(0, "127.0.0.1", () => { console.log(s.address().port); s.close(); });')"
+PREVIEW_LOG="$(mktemp)"
+PREVIEW_PID=""
+cleanup() {
+  if [[ -n "$PREVIEW_PID" ]]; then
+    kill "$PREVIEW_PID" 2>/dev/null || true
+    wait "$PREVIEW_PID" 2>/dev/null || true
+  fi
+  rm -f "$PREVIEW_LOG"
+}
+trap cleanup EXIT
+
+"$PNPM_BIN" exec vite preview --host 127.0.0.1 --port "$PORT" --strictPort >"$PREVIEW_LOG" 2>&1 &
+PREVIEW_PID=$!
+
+BODY=""
+for _ in $(seq 1 40); do
+  if BODY="$(curl -fsS "http://127.0.0.1:${PORT}/" 2>/dev/null)"; then
+    break
+  fi
+  sleep 0.25
+done
+
+if [[ -z "$BODY" ]]; then
+  cat "$PREVIEW_LOG" >&2 || true
+  fail "vite preview did not respond on http://127.0.0.1:${PORT}/"
+fi
+
+echo "$BODY" | grep -qi "Casey" || fail "preview HTML missing expected title/heading 'Casey'"
+echo "preview smoke ok: http://127.0.0.1:${PORT}/ (${#BODY} bytes)"
+
+step "verify passed"

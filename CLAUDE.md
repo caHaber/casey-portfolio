@@ -1,3 +1,5 @@
+@AGENTS.md
+
 ## Project Configuration
 
 - **Language**: TypeScript

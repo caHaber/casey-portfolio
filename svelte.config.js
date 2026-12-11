@@ -3,7 +3,7 @@ import adapter from '@sveltejs/adapter-vercel';
 
 /** @type {import('@sveltejs/kit').Config} */
 const config = {
-	kit: { adapter: adapter() },
+	kit: { adapter: adapter({ runtime: 'nodejs22.x' }) },
 	vitePlugin: {
 		dynamicCompileOptions: ({ filename }) => {
 			if (filename.includes('node_modules')) return undefined;
