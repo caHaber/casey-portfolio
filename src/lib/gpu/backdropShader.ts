@@ -1,6 +1,18 @@
-import { hexToOklab, oklabToRgb } from '@typegpu/color';
+import { oklabToRgb } from '@typegpu/color';
 import { perlin3d } from '@typegpu/noise';
 import { common, d, std, tgpu } from 'typegpu';
+import {
+	ACCENT_HIGHLIGHT_LAB,
+	INK_CONTOUR_LAB,
+	PAPER_LAB,
+	PAPER_WARM_LAB,
+	PEARL_HIGHLIGHT_LAB,
+	sdRoundedBox2d,
+	sectionAccentOklab,
+	smin
+} from './gpuPrimitives';
+
+export { sdRoundedBox2d, sectionAccentOklab, smin };
 
 /**
  * Uniform buffer layout driving the full-viewport TypeGPU cartographic light-field.
@@ -11,11 +23,14 @@ export const BackdropUniforms = d.struct({
 	pointer: d.vec2f,
 	pointerVel: d.vec2f,
 	focusPos: d.vec2f,
+	focusHalfSize: d.vec2f,
 	time: d.f32,
 	scroll: d.f32,
 	scrollVel: d.f32,
 	focusStrength: d.f32,
+	focusRadius: d.f32,
 	accentPhase: d.f32,
+	headerPresence: d.f32,
 	reducedMotion: d.f32
 });
 
@@ -23,47 +38,6 @@ export type BackdropUniformData = d.Infer<typeof BackdropUniforms>;
 
 export const backdropLayout = tgpu.bindGroupLayout({
 	uniforms: { uniform: BackdropUniforms }
-});
-
-/**
- * Editorial Oklab palette derived from Casey's warm linen & ocean-navy identity.
- * Converted at compile time via `@typegpu/color`'s `hexToOklab`.
- */
-const PAPER_LAB = hexToOklab('#f5f0e8');
-const PAPER_WARM_LAB = hexToOklab('#efe8db');
-const INK_CONTOUR_LAB = hexToOklab('#2b5c8a');
-
-// Section-coupled Oklab accents: Hero (ocean) -> Atlassian (cobalt) -> Chartio (teal) -> Two Six (amber-slate)
-const ACCENT_HERO_LAB = hexToOklab('#2b5c8a');
-const ACCENT_ATLASSIAN_LAB = hexToOklab('#2f649e');
-const ACCENT_CHARTIO_LAB = hexToOklab('#2e8294');
-const ACCENT_TWOSIX_LAB = hexToOklab('#b5744a');
-const ACCENT_HIGHLIGHT_LAB = hexToOklab('#4a95a8');
-
-/** Smooth polynomial minimum for organic SDF blending between interactive fields. */
-export const smin = tgpu.fn(
-	[d.f32, d.f32, d.f32],
-	d.f32
-)((a, b, k) => {
-	'use gpu';
-	const h = std.max(k - std.abs(a - b), d.f32(0)) / k;
-	return std.min(a, b) - h * h * k * 0.25;
-});
-
-/** Select a continuous Oklab accent color along the portfolio's section journey. */
-export const sectionAccentOklab = tgpu.fn(
-	[d.f32],
-	d.vec3f
-)((phase) => {
-	'use gpu';
-	const p = std.clamp(phase, d.f32(0), d.f32(3));
-	const t01 = std.clamp(p, d.f32(0), d.f32(1));
-	const t12 = std.clamp(p - 1.0, d.f32(0), d.f32(1));
-	const t23 = std.clamp(p - 2.0, d.f32(0), d.f32(1));
-
-	const c01 = std.mix(ACCENT_HERO_LAB, ACCENT_ATLASSIAN_LAB, t01);
-	const c12 = std.mix(c01, ACCENT_CHARTIO_LAB, t12);
-	return std.mix(c12, ACCENT_TWOSIX_LAB, t23);
 });
 
 /**
@@ -75,17 +49,17 @@ export const sampleTopography = tgpu.fn(
 	d.f32
 )((p, t, scroll) => {
 	'use gpu';
-	const drift = d.vec2f(t * 0.055, scroll * 1.45 - t * 0.032);
+	const drift = d.vec2f(t * 0.052, scroll * 1.45 - t * 0.03);
 	const baseCoord = std.add(std.mul(p, 1.35), drift);
 
 	// Domain warp vector from first octave
-	const wx = perlin3d.sample(d.vec3f(baseCoord.x, baseCoord.y, t * 0.09));
-	const wy = perlin3d.sample(d.vec3f(baseCoord.x + 5.2, baseCoord.y + 1.3, t * 0.09 + 2.7));
+	const wx = perlin3d.sample(d.vec3f(baseCoord.x, baseCoord.y, t * 0.085));
+	const wy = perlin3d.sample(d.vec3f(baseCoord.x + 5.2, baseCoord.y + 1.3, t * 0.085 + 2.7));
 	const warped = std.add(baseCoord, std.mul(d.vec2f(wx, wy), 0.42));
 
 	// Two-octave fBm elevation
-	const n1 = perlin3d.sample(d.vec3f(warped.x, warped.y, t * 0.075));
-	const n2 = perlin3d.sample(d.vec3f(warped.x * 2.05 + 3.1, warped.y * 2.05 - 1.7, t * 0.11));
+	const n1 = perlin3d.sample(d.vec3f(warped.x, warped.y, t * 0.072));
+	const n2 = perlin3d.sample(d.vec3f(warped.x * 2.05 + 3.1, warped.y * 2.05 - 1.7, t * 0.105));
 	return n1 * 0.68 + n2 * 0.32;
 });
 
@@ -98,7 +72,7 @@ export const contourLine = tgpu.fn(
 	const scaled = fieldVal * spacing;
 	const dist = std.abs(std.fract(scaled - 0.5) - 0.5);
 	const fw = std.max(std.fwidth(scaled), d.f32(0.0005));
-	return 1.0 - std.smoothstep(fw * (thickness - 0.6), fw * (thickness + 0.8), dist);
+	return d.f32(1) - std.smoothstep(fw * (thickness - 0.6), fw * (thickness + 0.8), dist);
 });
 
 export const backdropVertex = common.fullScreenTriangle;
@@ -107,7 +81,8 @@ export const backdropVertex = common.fullScreenTriangle;
  * Full-viewport fragment shader rendering a warm linen paper surface layered with:
  * - Perceptually uniform Oklab atmospheric light washes
  * - Domain-warped topographic iso-contour bands (data-viz motif)
- * - Smooth SDF interactive pointer & hovered-card luminescence
+ * - Exact rounded-box SDF focal well & calibrated Oklab halo coupled to hovered/focused cards
+ * - Gentle upper-edge calm beneath the sticky header chrome
  */
 export const backdropFragment = tgpu.fragmentFn({
 	in: { uv: d.vec2f },
@@ -127,64 +102,81 @@ export const backdropFragment = tgpu.fragmentFn({
 
 	const focusCentered = std.sub(u.focusPos, d.vec2f(0.5, 0.5));
 	const focus = d.vec2f(focusCentered.x * aspect, focusCentered.y);
+	const focusHalf = d.vec2f(
+		std.max(u.focusHalfSize.x * aspect, d.f32(0.04)),
+		std.max(u.focusHalfSize.y, d.f32(0.03))
+	);
 
 	// Freeze motion gracefully when reducedMotion > 0.5
 	const animT = std.select(u.time, d.f32(1.4), u.reducedMotion > 0.5);
 
-	// Smooth SDF wells for pointer aura & hovered project card
+	// Smooth SDF wells for pointer aura & exact rounded-box silhouette of focused card
 	const ptrDist = std.length(std.sub(p, ptr));
-	const ptrSpeed = std.clamp(std.length(u.pointerVel) * 0.45, d.f32(0), d.f32(1));
-	const focusDist = std.length(std.sub(p, focus));
+	const ptrSpeed = std.clamp(std.length(u.pointerVel) * 0.42, d.f32(0), d.f32(1));
+	const cardSdf = sdRoundedBox2d(std.sub(p, focus), focusHalf, std.max(u.focusRadius, d.f32(0.01)));
+	const outsideCard = std.max(cardSdf, d.f32(0));
+	const insideCard = d.f32(1) - std.smoothstep(-0.015, 0.025, cardSdf);
 
 	// Blend interactive SDF wells with smooth polynomial min
-	const focusSdf = focusDist - 0.16 * u.focusStrength;
-	const ptrSdf = ptrDist - (0.08 + ptrSpeed * 0.05);
-	const blendedWell = smin(ptrSdf, focusSdf + (1.0 - u.focusStrength) * 2.5, 0.24);
+	const focusSdf = cardSdf + (d.f32(1) - u.focusStrength) * 2.6;
+	const ptrSdf = ptrDist - (0.075 + ptrSpeed * 0.045);
+	const blendedWell = smin(ptrSdf, focusSdf, 0.22);
 
 	// Gentle radial warp around pointer so contour lines bend organically near cursor
 	const toPtr = std.sub(p, ptr);
-	const ptrInfluence = std.exp(-ptrDist * ptrDist * 8.5);
-	const ripple = std.sin(ptrDist * 18.0 - animT * 2.4) * 0.014 * (0.35 + ptrSpeed);
-	const warpedP = std.add(p, std.mul(toPtr, ptrInfluence * (0.09 + ripple)));
+	const ptrInfluence = std.exp(-ptrDist * ptrDist * 8.8);
+	const ripple = std.sin(ptrDist * 17.0 - animT * 2.2) * 0.012 * (0.3 + ptrSpeed);
+	const warpedP = std.add(p, std.mul(toPtr, ptrInfluence * (0.085 + ripple)));
 
 	// Evaluate topographic field
 	const elevation = sampleTopography(warpedP, animT, u.scroll);
 	const fieldHeight =
-		elevation + ptrInfluence * 0.24 - std.clamp(blendedWell, d.f32(-0.4), d.f32(0.4)) * 0.18;
+		elevation + ptrInfluence * 0.22 - std.clamp(blendedWell, d.f32(-0.38), d.f32(0.38)) * 0.16;
 
 	// Primary + secondary topographic iso-contour bands
-	const majorContours = contourLine(fieldHeight, 7.0, 1.35);
-	const minorContours = contourLine(fieldHeight, 21.0, 0.95);
+	const majorContours = contourLine(fieldHeight, 7.0, 1.32);
+	const minorContours = contourLine(fieldHeight, 21.0, 0.92);
 
 	// Soft atmospheric Oklab washes
 	const accentLab = sectionAccentOklab(u.accentPhase);
 	const paperBase = std.mix(PAPER_LAB, PAPER_WARM_LAB, std.smoothstep(d.f32(0), d.f32(1), uv.y));
 
 	// Large slow-moving light-field wash anchored to elevation highs
-	const washMask = std.smoothstep(-0.35, 0.65, elevation) * 0.14;
-	const secondaryWash = std.smoothstep(0.1, 0.85, -elevation) * 0.075;
+	const washMask = std.smoothstep(-0.35, 0.65, elevation) * 0.135;
+	const secondaryWash = std.smoothstep(0.1, 0.85, -elevation) * 0.07;
 
-	// Pointer glow & hovered-card light-well in Oklab space
-	const ptrGlow = std.exp(-ptrDist * ptrDist * 5.2) * (0.095 + ptrSpeed * 0.065);
-	const cardGlow = std.exp(-focusDist * focusDist * 4.2) * u.focusStrength * 0.15;
+	// Pointer glow + exact rounded-box card ambient halo & rim luminescence in Oklab space
+	const ptrGlow = std.exp(-ptrDist * ptrDist * 5.6) * (0.085 + ptrSpeed * 0.055);
+	const cardHalo = std.exp(-outsideCard * outsideCard * 24.0) * u.focusStrength * 0.145;
+	const cardRimAura = std.exp(-outsideCard * 22.0) * u.focusStrength * 0.065;
+	const cardLift = insideCard * u.focusStrength * 0.11;
 
 	// Compose in perceptually uniform Oklab space
 	let colorLab = std.mix(paperBase, accentLab, washMask);
 	colorLab = std.mix(colorLab, ACCENT_HIGHLIGHT_LAB, secondaryWash);
-	colorLab = std.mix(colorLab, accentLab, std.clamp(ptrGlow + cardGlow, d.f32(0), d.f32(0.24)));
+	colorLab = std.mix(
+		colorLab,
+		accentLab,
+		std.clamp(ptrGlow + cardHalo + cardRimAura, d.f32(0), d.f32(0.24))
+	);
+	colorLab = std.mix(colorLab, PEARL_HIGHLIGHT_LAB, cardLift);
 
-	// Contour visibility intensifies softly near the pointer, hovered card, and viewport margins
+	// Contour visibility intensifies softly near the pointer, card perimeter, and viewport margins,
+	// while calming slightly underneath the docked top header for clean chrome legibility.
+	const headerCalm =
+		d.f32(1) - (d.f32(1) - std.smoothstep(0.03, 0.12, uv.y)) * u.headerPresence * 0.42;
 	const marginWeight = std.smoothstep(0.18, 0.72, std.abs(centered.x) * 2.0) * 0.45 + 0.55;
-	const interactiveBoost = 1.0 + ptrInfluence * 0.9 + cardGlow * 2.6 + std.abs(u.scrollVel) * 0.18;
+	const interactiveBoost =
+		d.f32(1) + ptrInfluence * 0.85 + (cardHalo + cardRimAura) * 2.4 + std.abs(u.scrollVel) * 0.16;
 	const majorAlpha = std.clamp(
-		majorContours * 0.135 * marginWeight * interactiveBoost,
+		majorContours * 0.13 * marginWeight * interactiveBoost * headerCalm,
 		d.f32(0),
-		d.f32(0.32)
+		d.f32(0.3)
 	);
 	const minorAlpha = std.clamp(
-		minorContours * 0.042 * marginWeight * interactiveBoost,
+		minorContours * 0.04 * marginWeight * interactiveBoost * headerCalm,
 		d.f32(0),
-		d.f32(0.11)
+		d.f32(0.105)
 	);
 
 	const contourTint = std.mix(INK_CONTOUR_LAB, accentLab, 0.55);
@@ -192,7 +184,7 @@ export const backdropFragment = tgpu.fragmentFn({
 	colorLab = std.mix(colorLab, contourTint, majorAlpha);
 
 	// Subtle warm editorial vignette around extreme corners
-	const vignette = std.smoothstep(0.55, 1.35, std.length(centered) * 1.45) * 0.045;
+	const vignette = std.smoothstep(0.55, 1.35, std.length(centered) * 1.45) * 0.042;
 	colorLab = std.mix(colorLab, PAPER_WARM_LAB, vignette);
 
 	// Convert Oklab back to gamut-clipped sRGB
@@ -207,11 +199,14 @@ export function createDefaultUniforms(): BackdropUniformData {
 		pointer: d.vec2f(0.5, 0.4),
 		pointerVel: d.vec2f(0, 0),
 		focusPos: d.vec2f(0.5, 0.5),
+		focusHalfSize: d.vec2f(0.28, 0.16),
 		time: 0,
 		scroll: 0,
 		scrollVel: 0,
 		focusStrength: 0,
+		focusRadius: 0.022,
 		accentPhase: 0,
+		headerPresence: 0,
 		reducedMotion: 0
 	};
 }

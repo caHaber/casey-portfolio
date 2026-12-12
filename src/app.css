@@ -1,15 +1,19 @@
 :root {
 	--paper: #f5f0e8;
 	--paper-elevated: rgba(253, 250, 243, 0.78);
+	--paper-elevated-hover: rgba(254, 252, 247, 0.91);
 	--paper-solid: #fdfaf3;
 	--ink: #16181a;
-	--ink-muted: #4b4944;
-	--ink-subtle: #787166;
+	--ink-muted: #46433e;
+	--ink-subtle: #686157;
 	--accent: #2b5c8a;
 	--accent-strong: #1b4368;
 	--accent-teal: #2e8294;
-	--border: rgba(43, 92, 138, 0.14);
+	--accent-rgb: 43, 92, 138;
+	--border: rgba(43, 92, 138, 0.13);
 	--border-warm: rgba(138, 124, 102, 0.22);
+	--shadow-card: 0 1px 2px rgba(22, 24, 26, 0.03), 0 10px 26px -12px rgba(22, 24, 26, 0.06);
+	--shadow-card-hover: 0 2px 6px rgba(22, 24, 26, 0.045), 0 22px 46px -16px rgba(22, 24, 26, 0.105);
 	--font-serif: 'Parclo Serif', Georgia, 'Times New Roman', serif;
 	--font-sans: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
 	--font-mono: ui-monospace, 'SFMono-Regular', Menlo, Monaco, Consolas, monospace;
@@ -53,10 +57,90 @@ body {
 }
 
 a:focus-visible,
-button:focus-visible {
+button:focus-visible,
+[tabindex]:focus-visible {
 	outline: 2px solid var(--accent);
 	outline-offset: 3px;
-	border-radius: 4px;
+}
+
+/*
+ * Shared tactile card surface layer (CSS specular hairline + directional satin fallback).
+ * Under WebGPU, the shared TypeGPU `cardSheenShader` canvas attaches into `.sheen-host`
+ * on top of this calm base layer; under Canvas 2D/CSS fallback, these radial highlights
+ * provide crisp calibrated feedback with zero layout thrash.
+ */
+.tactile-surface {
+	position: relative;
+	--card-px: 26%;
+	--card-py: 22%;
+	--card-accent-rgb: var(--accent-rgb);
+	--card-sheen-opacity: 0;
+	isolation: isolate;
+}
+
+.tactile-surface::before,
+.tactile-surface::after {
+	content: '';
+	position: absolute;
+	inset: 0;
+	border-radius: inherit;
+	pointer-events: none;
+	opacity: var(--card-sheen-opacity);
+	transition: opacity 0.34s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Calibrated directional satin highlight across paper surface */
+.tactile-surface::before {
+	z-index: 1;
+	background:
+		radial-gradient(
+			420px circle at var(--card-px) var(--card-py),
+			rgba(255, 253, 248, 0.42),
+			rgba(var(--card-accent-rgb), 0.045) 44%,
+			transparent 76%
+		),
+		linear-gradient(180deg, rgba(255, 253, 248, 0.38) 0%, transparent 26%);
+}
+
+/* Precision 1px specular border rim */
+.tactile-surface::after {
+	z-index: 2;
+	padding: 1px;
+	background: radial-gradient(
+		300px circle at var(--card-px) var(--card-py),
+		rgba(var(--card-accent-rgb), 0.46),
+		rgba(var(--card-accent-rgb), 0.16) 48%,
+		transparent 80%
+	);
+	-webkit-mask:
+		linear-gradient(#fff 0 0) content-box,
+		linear-gradient(#fff 0 0);
+	-webkit-mask-composite: xor;
+	mask:
+		linear-gradient(#fff 0 0) content-box,
+		linear-gradient(#fff 0 0);
+	mask-composite: exclude;
+}
+
+.tactile-surface:hover,
+.tactile-surface:focus-within {
+	--card-sheen-opacity: 1;
+}
+
+.sheen-host {
+	position: absolute;
+	inset: 0;
+	border-radius: inherit;
+	pointer-events: none;
+	overflow: hidden;
+	z-index: 3;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.tactile-surface::before,
+	.tactile-surface::after {
+		transition: none;
+	}
 }
 
 /* Scroll reveal utility driven by src/lib/utils/reveal.ts */

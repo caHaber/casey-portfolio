@@ -2,26 +2,43 @@
 	import '../app.css';
 	import { setContext } from 'svelte';
 	import AmbientCanvas from '$lib/gpu/AmbientCanvas.svelte';
+	import { accentPhaseToRgbChannels, type NavSectionId } from '$lib/gpu/motion';
 	import { createBackdropState } from '$lib/gpu/state.svelte';
 	import ResumeOverlay from '$lib/components/ResumeOverlay.svelte';
 
 	let { children } = $props();
 	let resumeOpen = $state(false);
-	let scrolled = $state(false);
+	let headerEl: HTMLElement | undefined = $state();
+	let opticalCanvasEl: HTMLCanvasElement | undefined = $state();
 
-	createBackdropState();
+	const backdrop = createBackdropState();
+
+	const navLinks: readonly { id: NavSectionId; href: string; label: string }[] = [
+		{ id: 'work', href: '#work', label: 'Work' },
+		{ id: 'research', href: '#research', label: 'Research' },
+		{ id: 'education', href: '#education', label: 'Education' }
+	];
+
+	const headerAccentRgb = $derived(
+		accentPhaseToRgbChannels(backdrop.hoverAccent ?? backdrop.accentPhase)
+	);
 
 	setContext('openResume', () => {
 		resumeOpen = true;
 	});
 
 	$effect(() => {
-		const onScroll = () => {
-			scrolled = window.scrollY > 24;
+		if (!opticalCanvasEl || !headerEl) return;
+		const updateHeader = () => {
+			if (!opticalCanvasEl || !headerEl) return;
+			backdrop.setHeaderSurface(opticalCanvasEl, headerEl.offsetHeight);
 		};
-		onScroll();
-		window.addEventListener('scroll', onScroll, { passive: true });
-		return () => window.removeEventListener('scroll', onScroll);
+		updateHeader();
+		window.addEventListener('resize', updateHeader, { passive: true });
+		return () => {
+			window.removeEventListener('resize', updateHeader);
+			backdrop.setHeaderSurface(null);
+		};
 	});
 </script>
 
@@ -35,23 +52,44 @@
 
 <AmbientCanvas />
 
-<header class="site-header" class:scrolled>
+<header
+	bind:this={headerEl}
+	class="site-header"
+	class:scrolled={backdrop.scrolled}
+	style={`--header-accent-rgb: ${headerAccentRgb};`}
+>
 	<div class="header-inner">
 		<a href="#top" class="brand" aria-label="Casey Haber — back to top">
-			<span class="brand-dot" aria-hidden="true"></span>
+			<span class="brand-mark" aria-hidden="true">
+				<span class="brand-dot"></span>
+			</span>
 			<span class="brand-name">Casey Haber</span>
 		</a>
 
 		<nav class="header-nav" aria-label="Primary navigation">
 			<div class="section-links">
-				<a href="#work">Work</a>
-				<a href="#research">Research</a>
-				<a href="#education">Education</a>
+				{#each navLinks as link (link.id)}
+					{@const isActive = backdrop.activeSection === link.id}
+					<!-- eslint-disable svelte/no-navigation-without-resolve -->
+					<a
+						href={link.href}
+						class="nav-link"
+						class:active={isActive}
+						aria-current={isActive ? 'location' : undefined}
+					>
+						<span>{link.label}</span>
+						<span class="nav-indicator" aria-hidden="true"></span>
+					</a>
+					<!-- eslint-enable svelte/no-navigation-without-resolve -->
+				{/each}
 			</div>
+
+			<span class="nav-divider" aria-hidden="true"></span>
 
 			<div class="header-actions">
 				<button type="button" class="resume-pill" onclick={() => (resumeOpen = true)}>
-					Resume
+					<span>Resume</span>
+					<span class="resume-arrow" aria-hidden="true">↗</span>
 				</button>
 
 				<div class="social-links" aria-label="Social links">
@@ -109,6 +147,13 @@
 			</div>
 		</nav>
 	</div>
+
+	<canvas
+		bind:this={opticalCanvasEl}
+		class="header-optical-canvas"
+		data-renderer={backdrop.rendererMode}
+		aria-hidden="true"
+	></canvas>
 </header>
 
 <main id="top" class="page-shell">
@@ -150,26 +195,39 @@
 		left: 0;
 		right: 0;
 		z-index: 40;
-		padding: 18px 24px;
+		padding: 18px 24px 20px;
+		background: rgba(245, 240, 232, 0.24);
+		backdrop-filter: blur(8px);
+		-webkit-backdrop-filter: blur(8px);
 		transition:
-			background-color 0.28s ease,
-			border-color 0.28s ease,
-			padding 0.28s ease,
-			box-shadow 0.28s ease;
-		border-bottom: 1px solid transparent;
+			background-color 0.34s cubic-bezier(0.22, 1, 0.36, 1),
+			padding 0.34s cubic-bezier(0.22, 1, 0.36, 1),
+			box-shadow 0.34s cubic-bezier(0.22, 1, 0.36, 1);
 	}
 
 	.site-header.scrolled {
-		padding: 12px 24px;
-		background: rgba(245, 240, 232, 0.78);
-		backdrop-filter: blur(14px);
-		-webkit-backdrop-filter: blur(14px);
-		border-bottom-color: var(--border-warm);
-		box-shadow: 0 4px 24px rgba(22, 24, 26, 0.04);
+		padding: 12px 24px 14px;
+		background: rgba(247, 243, 235, 0.82);
+		backdrop-filter: blur(18px) saturate(1.15);
+		-webkit-backdrop-filter: blur(18px) saturate(1.15);
+		box-shadow:
+			inset 0 1px 0 rgba(255, 253, 248, 0.65),
+			0 6px 28px -10px rgba(22, 24, 26, 0.08);
+	}
+
+	.header-optical-canvas {
+		position: absolute;
+		left: 0;
+		right: 0;
+		bottom: 0;
+		width: 100%;
+		height: 7px;
+		pointer-events: none;
+		display: block;
 	}
 
 	.header-inner {
-		max-width: 1024px;
+		max-width: 1040px;
 		margin: 0 auto;
 		display: flex;
 		align-items: center;
@@ -180,83 +238,168 @@
 	.brand {
 		display: inline-flex;
 		align-items: center;
-		gap: 9px;
+		gap: 10px;
 		text-decoration: none;
 		color: var(--ink);
 		font-weight: 700;
 		font-size: 1.02rem;
-		letter-spacing: -0.015em;
+		letter-spacing: -0.02em;
 		white-space: nowrap;
+		padding: 4px 2px;
+		transition: color 0.2s ease;
+	}
+
+	.brand:hover {
+		color: rgb(var(--header-accent-rgb));
+	}
+
+	.brand-mark {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		width: 16px;
+		height: 16px;
+		border-radius: 50%;
+		background: rgba(var(--header-accent-rgb), 0.12);
+		transition:
+			background-color 0.45s ease,
+			transform 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+	}
+
+	.brand:hover .brand-mark {
+		transform: scale(1.08);
 	}
 
 	.brand-dot {
-		width: 8px;
-		height: 8px;
+		width: 6.5px;
+		height: 6.5px;
 		border-radius: 50%;
-		background: var(--accent);
-		box-shadow: 0 0 0 3px rgba(43, 92, 138, 0.16);
+		background: rgb(var(--header-accent-rgb));
+		transition: background-color 0.45s ease;
 	}
 
 	.header-nav {
 		display: flex;
 		align-items: center;
-		gap: 24px;
+		gap: 18px;
 	}
 
 	.section-links {
 		display: flex;
 		align-items: center;
-		gap: 20px;
+		gap: 6px;
 		font-family: var(--font-sans);
-		font-size: 0.84rem;
+		font-size: 0.83rem;
 		font-weight: 500;
+		letter-spacing: 0.005em;
 	}
 
-	.section-links a {
+	.nav-link {
+		position: relative;
+		display: inline-flex;
+		flex-direction: column;
+		align-items: center;
+		padding: 6px 12px;
+		border-radius: 999px;
 		color: var(--ink-muted);
 		text-decoration: none;
-		transition: color 0.18s ease;
+		transition:
+			color 0.2s ease,
+			background-color 0.24s ease;
 	}
 
-	.section-links a:hover {
-		color: var(--accent);
+	.nav-link:hover {
+		color: var(--ink);
+		background: rgba(var(--header-accent-rgb), 0.065);
+	}
+
+	.nav-link.active {
+		color: var(--ink);
+		font-weight: 600;
+		background: rgba(var(--header-accent-rgb), 0.095);
+	}
+
+	.nav-indicator {
+		position: absolute;
+		bottom: 2px;
+		width: 14px;
+		height: 1.5px;
+		border-radius: 999px;
+		background: rgb(var(--header-accent-rgb));
+		opacity: 0;
+		transform: scaleX(0.35);
+		transition:
+			opacity 0.26s ease,
+			transform 0.3s cubic-bezier(0.22, 1, 0.36, 1),
+			background-color 0.45s ease;
+	}
+
+	.nav-link.active .nav-indicator {
+		opacity: 0.9;
+		transform: scaleX(1);
+	}
+
+	.nav-divider {
+		width: 1px;
+		height: 18px;
+		background: var(--border-warm);
+		opacity: 0.8;
 	}
 
 	.header-actions {
 		display: flex;
 		align-items: center;
-		gap: 14px;
+		gap: 12px;
 	}
 
 	.resume-pill {
+		display: inline-flex;
+		align-items: center;
+		gap: 5px;
 		font-family: var(--font-sans);
 		font-size: 0.8rem;
 		font-weight: 600;
-		letter-spacing: 0.01em;
+		letter-spacing: 0.012em;
 		padding: 7px 14px;
 		border-radius: 999px;
-		border: 1px solid rgba(43, 92, 138, 0.28);
-		background: rgba(253, 250, 243, 0.85);
+		border: 1px solid rgba(var(--header-accent-rgb), 0.28);
+		background: rgba(253, 250, 243, 0.88);
 		color: var(--accent-strong);
+		box-shadow: inset 0 1px 0 rgba(255, 253, 248, 0.85);
 		cursor: pointer;
 		transition:
-			background-color 0.2s ease,
-			border-color 0.2s ease,
-			color 0.2s ease,
-			transform 0.2s ease;
+			background-color 0.22s ease,
+			border-color 0.22s ease,
+			color 0.22s ease,
+			box-shadow 0.22s ease,
+			transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
 	}
 
 	.resume-pill:hover {
 		background: var(--accent);
 		border-color: var(--accent);
 		color: #fdfaf3;
+		box-shadow: 0 6px 18px -6px rgba(var(--header-accent-rgb), 0.42);
 		transform: translateY(-1px);
+	}
+
+	.resume-arrow {
+		font-size: 0.85em;
+		opacity: 0.72;
+		transition:
+			transform 0.22s cubic-bezier(0.22, 1, 0.36, 1),
+			opacity 0.2s ease;
+	}
+
+	.resume-pill:hover .resume-arrow {
+		opacity: 1;
+		transform: translate(1.5px, -1.5px);
 	}
 
 	.social-links {
 		display: flex;
 		align-items: center;
-		gap: 6px;
+		gap: 4px;
 	}
 
 	.social-links a {
@@ -269,19 +412,19 @@
 		color: var(--ink-muted);
 		transition:
 			color 0.18s ease,
-			background-color 0.18s ease,
-			transform 0.18s ease;
+			background-color 0.2s ease,
+			transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
 	}
 
 	.social-links a:hover {
-		color: var(--accent);
-		background: rgba(43, 92, 138, 0.09);
+		color: rgb(var(--header-accent-rgb));
+		background: rgba(var(--header-accent-rgb), 0.09);
 		transform: translateY(-1px);
 	}
 
 	.social-links svg {
-		width: 16px;
-		height: 16px;
+		width: 15px;
+		height: 15px;
 		display: block;
 	}
 
@@ -295,14 +438,14 @@
 		position: relative;
 		z-index: 2;
 		border-top: 1px solid var(--border-warm);
-		background: rgba(245, 240, 232, 0.65);
-		backdrop-filter: blur(8px);
-		-webkit-backdrop-filter: blur(8px);
-		padding: 28px 24px 40px;
+		background: rgba(245, 240, 232, 0.7);
+		backdrop-filter: blur(10px);
+		-webkit-backdrop-filter: blur(10px);
+		padding: 30px 24px 44px;
 	}
 
 	.footer-inner {
-		max-width: 1024px;
+		max-width: 1040px;
 		margin: 0 auto;
 		display: flex;
 		flex-wrap: wrap;
@@ -324,7 +467,7 @@
 	.footer-name {
 		font-family: var(--font-serif);
 		font-weight: 700;
-		font-size: 0.95rem;
+		font-size: 0.96rem;
 		color: var(--ink);
 	}
 
@@ -354,25 +497,50 @@
 		color: var(--accent);
 	}
 
+	@media (prefers-reduced-motion: reduce) {
+		.site-header,
+		.brand-mark,
+		.brand-dot,
+		.nav-link,
+		.nav-indicator,
+		.resume-pill,
+		.resume-arrow,
+		.social-links a {
+			transition: none;
+		}
+		.brand:hover .brand-mark,
+		.resume-pill:hover,
+		.resume-pill:hover .resume-arrow,
+		.social-links a:hover {
+			transform: none;
+		}
+	}
+
 	@media (max-width: 767px) {
 		.site-header {
-			padding: 12px 16px;
+			padding: 12px 16px 14px;
 		}
 
 		.site-header.scrolled {
-			padding: 10px 16px;
+			padding: 10px 16px 12px;
 		}
 
-		.section-links {
+		.section-links,
+		.nav-divider {
 			display: none;
 		}
 
 		.header-nav {
-			gap: 10px;
+			gap: 8px;
 		}
 
 		.header-actions {
 			gap: 8px;
+		}
+
+		.resume-pill {
+			padding: 6px 12px;
+			font-size: 0.78rem;
 		}
 
 		.social-links a {
