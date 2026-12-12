@@ -1,9 +1,13 @@
+import { sampleAccentRGB } from './motion';
+
+export { sampleAccentRGB };
+
 /**
  * Graceful Canvas 2D fallback renderer when WebGPU (`navigator.gpu`) is unavailable
  * (e.g., headless Chromium, Safari without WebGPU, or software renderers).
  *
  * Mirrors the TypeGPU shader's warm linen aesthetic (#f5f0e8), ocean-navy/teal/amber
- * section washes, flowing topographic iso-contour ribbons, and interactive pointer/card glow.
+ * section washes, flowing topographic iso-contour ribbons, and rounded-box card focal well.
  */
 
 export interface FallbackFrameState {
@@ -17,33 +21,13 @@ export interface FallbackFrameState {
 	pointerSpeed: number;
 	focusX: number;
 	focusY: number;
+	focusHalfW: number;
+	focusHalfH: number;
+	focusRadius: number;
 	focusStrength: number;
 	accentPhase: number;
+	headerPresence: number;
 	reducedMotion: boolean;
-}
-
-const ACCENT_PALETTE: [number, number, number][] = [
-	[43, 92, 138], // Hero: #2b5c8a
-	[47, 100, 158], // Atlassian: #2f649e
-	[46, 130, 148], // Chartio: #2e8294
-	[181, 116, 74] // Two Six Labs: #b5744a
-];
-
-function lerp(a: number, b: number, t: number): number {
-	return a + (b - a) * t;
-}
-
-export function sampleAccentRGB(phase: number): [number, number, number] {
-	const clamped = Math.max(0, Math.min(ACCENT_PALETTE.length - 1, phase));
-	const idx = Math.min(Math.floor(clamped), ACCENT_PALETTE.length - 2);
-	const frac = clamped - idx;
-	const a = ACCENT_PALETTE[idx];
-	const b = ACCENT_PALETTE[idx + 1];
-	return [
-		Math.round(lerp(a[0], b[0], frac)),
-		Math.round(lerp(a[1], b[1], frac)),
-		Math.round(lerp(a[2], b[2], frac))
-	];
 }
 
 export interface Fallback2DRenderer {
@@ -91,8 +75,8 @@ export function createFallback2DRenderer(canvas: HTMLCanvasElement): Fallback2DR
 			const bloom1Y = h * (0.28 + Math.cos(t * 0.11 + state.scroll * 2.2) * 0.1);
 			const rad1 = Math.max(w, h) * 0.58;
 			const g1 = ctx.createRadialGradient(bloom1X, bloom1Y, 0, bloom1X, bloom1Y, rad1);
-			g1.addColorStop(0, `rgba(${r}, ${g}, ${b}, 0.11)`);
-			g1.addColorStop(0.55, `rgba(${r}, ${g}, ${b}, 0.035)`);
+			g1.addColorStop(0, `rgba(${r}, ${g}, ${b}, 0.105)`);
+			g1.addColorStop(0.55, `rgba(${r}, ${g}, ${b}, 0.032)`);
 			g1.addColorStop(1, `rgba(${r}, ${g}, ${b}, 0)`);
 			ctx.fillStyle = g1;
 			ctx.fillRect(0, 0, w, h);
@@ -101,8 +85,8 @@ export function createFallback2DRenderer(canvas: HTMLCanvasElement): Fallback2DR
 			const bloom2Y = h * (0.68 - Math.sin(t * 0.09 + state.scroll * 1.8) * 0.12);
 			const rad2 = Math.max(w, h) * 0.52;
 			const g2 = ctx.createRadialGradient(bloom2X, bloom2Y, 0, bloom2X, bloom2Y, rad2);
-			g2.addColorStop(0, 'rgba(74, 149, 168, 0.09)');
-			g2.addColorStop(0.6, 'rgba(74, 149, 168, 0.025)');
+			g2.addColorStop(0, 'rgba(74, 149, 168, 0.085)');
+			g2.addColorStop(0.6, 'rgba(74, 149, 168, 0.022)');
 			g2.addColorStop(1, 'rgba(74, 149, 168, 0)');
 			ctx.fillStyle = g2;
 			ctx.fillRect(0, 0, w, h);
@@ -110,37 +94,52 @@ export function createFallback2DRenderer(canvas: HTMLCanvasElement): Fallback2DR
 			// Interactive pointer aura
 			const px = state.pointerX * w;
 			const py = state.pointerY * h;
-			const ptrRadius = Math.max(w, h) * (0.26 + Math.min(state.pointerSpeed * 0.08, 0.1));
+			const ptrRadius = Math.max(w, h) * (0.25 + Math.min(state.pointerSpeed * 0.07, 0.09));
 			const gp = ctx.createRadialGradient(px, py, 0, px, py, ptrRadius);
 			gp.addColorStop(
 				0,
-				`rgba(${r}, ${g}, ${b}, ${0.08 + Math.min(state.pointerSpeed * 0.04, 0.06)})`
+				`rgba(${r}, ${g}, ${b}, ${(0.075 + Math.min(state.pointerSpeed * 0.035, 0.055)).toFixed(3)})`
 			);
 			gp.addColorStop(1, `rgba(${r}, ${g}, ${b}, 0)`);
 			ctx.fillStyle = gp;
 			ctx.fillRect(0, 0, w, h);
 
-			// Hovered project card light-well
+			// Hovered/focused card ambient halo matched to card proportions
 			if (state.focusStrength > 0.01) {
 				const fx = state.focusX * w;
 				const fy = state.focusY * h;
-				const fr = Math.max(w, h) * 0.34;
-				const gf = ctx.createRadialGradient(fx, fy, 0, fx, fy, fr);
-				gf.addColorStop(0, `rgba(${r}, ${g}, ${b}, ${(0.13 * state.focusStrength).toFixed(3)})`);
+				const cardHalfW = Math.max(80, state.focusHalfW * w);
+				const cardHalfH = Math.max(48, state.focusHalfH * h);
+				const scaleY = cardHalfH / cardHalfW;
+
+				ctx.save();
+				ctx.translate(fx, fy);
+				ctx.scale(1, scaleY);
+				const haloRadius = cardHalfW * 1.65;
+				const gf = ctx.createRadialGradient(0, 0, cardHalfW * 0.45, 0, 0, haloRadius);
+				gf.addColorStop(0, `rgba(255, 253, 248, ${(0.18 * state.focusStrength).toFixed(3)})`);
+				gf.addColorStop(
+					0.45,
+					`rgba(${r}, ${g}, ${b}, ${(0.135 * state.focusStrength).toFixed(3)})`
+				);
 				gf.addColorStop(1, `rgba(${r}, ${g}, ${b}, 0)`);
 				ctx.fillStyle = gf;
-				ctx.fillRect(0, 0, w, h);
+				ctx.beginPath();
+				ctx.arc(0, 0, haloRadius, 0, Math.PI * 2);
+				ctx.fill();
+				ctx.restore();
 			}
 
 			// Flowing topographic iso-contour ribbons
 			const lineCount = 11;
 			const stepX = Math.max(24, Math.round(w / 40));
-			ctx.lineWidth = 1.1;
+			ctx.lineWidth = 1.05;
 
 			for (let i = 0; i < lineCount; i++) {
 				const ratio = (i + 0.5) / lineCount;
 				const baseY = ratio * h;
-				const alpha = 0.05 + Math.sin(ratio * Math.PI) * 0.055;
+				const headerCalm = ratio < 0.12 ? 1 - state.headerPresence * 0.4 : 1;
+				const alpha = (0.048 + Math.sin(ratio * Math.PI) * 0.052) * headerCalm;
 				ctx.strokeStyle = `rgba(${r}, ${g}, ${b}, ${alpha.toFixed(3)})`;
 				ctx.beginPath();
 

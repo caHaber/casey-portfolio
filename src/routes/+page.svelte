@@ -14,7 +14,7 @@
 			(entries) => {
 				for (const entry of entries) {
 					if (entry.isIntersecting) {
-						backdrop.setSectionAccent(0);
+						backdrop.setSectionAccent(0, 'top');
 					}
 				}
 			},
@@ -46,11 +46,11 @@
 
 		<div class="hero-actions">
 			<button type="button" class="btn-primary" onclick={openResume}>
-				View Resume
+				<span>View Resume</span>
 				<span class="btn-arrow" aria-hidden="true">↗</span>
 			</button>
 			<a href="#work" class="btn-secondary">
-				Selected Work
+				<span>Selected Work</span>
 				<span class="btn-arrow" aria-hidden="true">↓</span>
 			</a>
 		</div>
@@ -76,14 +76,14 @@
 
 <style>
 	.hero {
-		min-height: min(92vh, 840px);
+		min-height: min(90vh, 830px);
 		display: flex;
 		align-items: center;
-		padding: 132px 24px 72px;
+		padding: 136px 24px 72px;
 	}
 
 	.hero-inner {
-		max-width: 1024px;
+		max-width: 1040px;
 		width: 100%;
 		margin: 0 auto;
 	}
@@ -93,12 +93,12 @@
 		align-items: center;
 		gap: 10px;
 		font-family: var(--font-sans);
-		font-size: 0.78rem;
+		font-size: 0.77rem;
 		font-weight: 600;
-		letter-spacing: 0.08em;
+		letter-spacing: 0.085em;
 		text-transform: uppercase;
 		color: var(--accent);
-		margin-bottom: 20px;
+		margin-bottom: 22px;
 		animation: heroRise 0.7s cubic-bezier(0.22, 1, 0.36, 1) both;
 	}
 
@@ -112,22 +112,22 @@
 
 	.hero-title {
 		font-family: var(--font-serif);
-		font-size: clamp(3.1rem, 8.2vw, 5.9rem);
+		font-size: clamp(3.15rem, 8.2vw, 5.95rem);
 		font-weight: 800;
-		line-height: 0.98;
-		letter-spacing: -0.032em;
+		line-height: 0.97;
+		letter-spacing: -0.034em;
 		color: var(--ink);
 		margin-bottom: 24px;
 		animation: heroRise 0.75s cubic-bezier(0.22, 1, 0.36, 1) 80ms both;
 	}
 
 	.hero-bio {
-		max-width: 640px;
+		max-width: 645px;
 		font-size: clamp(1.12rem, 2.2vw, 1.38rem);
 		font-weight: 400;
-		line-height: 1.62;
+		line-height: 1.63;
 		color: var(--ink-muted);
-		margin-bottom: 34px;
+		margin-bottom: 36px;
 		animation: heroRise 0.78s cubic-bezier(0.22, 1, 0.36, 1) 160ms both;
 	}
 
@@ -136,7 +136,7 @@
 		flex-wrap: wrap;
 		align-items: center;
 		gap: 14px;
-		margin-bottom: 56px;
+		margin-bottom: 58px;
 		animation: heroRise 0.8s cubic-bezier(0.22, 1, 0.36, 1) 240ms both;
 	}
 
@@ -148,15 +148,15 @@
 		font-family: var(--font-sans);
 		font-size: 0.9rem;
 		font-weight: 600;
-		padding: 12px 22px;
+		padding: 12px 23px;
 		border-radius: 999px;
 		text-decoration: none;
 		cursor: pointer;
 		transition:
-			transform 0.22s cubic-bezier(0.22, 1, 0.36, 1),
+			transform 0.24s cubic-bezier(0.22, 1, 0.36, 1),
 			background-color 0.2s ease,
 			border-color 0.2s ease,
-			box-shadow 0.22s ease,
+			box-shadow 0.24s ease,
 			color 0.2s ease;
 	}
 
@@ -164,33 +164,40 @@
 		background: var(--accent);
 		color: #fdfaf3;
 		border: 1px solid var(--accent);
-		box-shadow: 0 6px 20px rgba(43, 92, 138, 0.18);
+		box-shadow:
+			inset 0 1px 0 rgba(255, 255, 255, 0.16),
+			0 6px 20px -4px rgba(43, 92, 138, 0.26);
 	}
 
 	.btn-primary:hover {
 		background: var(--accent-strong);
 		border-color: var(--accent-strong);
 		transform: translateY(-2px);
-		box-shadow: 0 10px 26px rgba(43, 92, 138, 0.24);
+		box-shadow: 0 12px 28px -6px rgba(43, 92, 138, 0.32);
 	}
 
 	.btn-secondary {
 		background: var(--paper-elevated);
 		color: var(--ink);
 		border: 1px solid var(--border-warm);
-		backdrop-filter: blur(8px);
-		-webkit-backdrop-filter: blur(8px);
+		box-shadow: inset 0 1px 0 rgba(255, 253, 248, 0.78);
+		backdrop-filter: blur(10px);
+		-webkit-backdrop-filter: blur(10px);
 	}
 
 	.btn-secondary:hover {
-		border-color: rgba(43, 92, 138, 0.4);
+		background: var(--paper-elevated-hover);
+		border-color: rgba(43, 92, 138, 0.36);
 		color: var(--accent-strong);
 		transform: translateY(-2px);
+		box-shadow:
+			inset 0 1px 0 rgba(255, 253, 248, 0.9),
+			0 10px 24px -12px rgba(22, 24, 26, 0.12);
 	}
 
 	.btn-arrow {
 		font-size: 0.95em;
-		transition: transform 0.2s ease;
+		transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
 	}
 
 	.btn-primary:hover .btn-arrow {
@@ -210,21 +217,25 @@
 		animation: heroRise 0.85s cubic-bezier(0.22, 1, 0.36, 1) 320ms both;
 	}
 
+	.highlight-item {
+		padding-right: 12px;
+	}
+
 	.highlight-item dt {
-		font-family: var(--font-sans);
-		font-size: 0.72rem;
+		font-family: var(--font-mono);
+		font-size: 0.7rem;
 		font-weight: 600;
 		text-transform: uppercase;
 		letter-spacing: 0.09em;
 		color: var(--ink-subtle);
-		margin-bottom: 4px;
+		margin-bottom: 5px;
 	}
 
 	.highlight-item dd {
-		font-size: 0.96rem;
+		font-size: 0.97rem;
 		font-weight: 500;
 		color: var(--ink);
-		line-height: 1.45;
+		line-height: 1.46;
 	}
 
 	@keyframes heroRise {
@@ -245,6 +256,17 @@
 		.hero-actions,
 		.highlights {
 			animation: none;
+		}
+		.btn-primary,
+		.btn-secondary,
+		.btn-arrow {
+			transition: none;
+		}
+		.btn-primary:hover,
+		.btn-secondary:hover,
+		.btn-primary:hover .btn-arrow,
+		.btn-secondary:hover .btn-arrow {
+			transform: none;
 		}
 	}
 
